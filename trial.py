@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 import time
-from serving import compile_plan
+from serving import compile_plan, decision
 from test_serving import load
 
 if os.environ.get("GITHUB_ACTIONS")!="true":
@@ -23,10 +23,11 @@ def deploy(rev):
     kubectl("rollout","status","deployment/"+dep["metadata"]["name"],"--timeout=80s")
     return route
 
-def probe(rev):
+def probe(rev, text='fiber alarm'):
     code="""import urllib.request,json
 r=urllib.request.Request('http://assistant:8000/classify',data=b'{"text":"fiber alarm"}')
 print(urllib.request.urlopen(r,timeout=3).read().decode())"""
+    code=code.replace("fiber alarm",text)
     for _ in range(25):
         try:
             result=json.loads(kubectl("exec","deploy/assistant-stable","--","python3","-c",code))
@@ -41,13 +42,20 @@ kubectl("create","namespace",ns)
 stable=deploy("stable")
 apply(stable)
 before=probe("stable")
+plan=compile_plan(site,dict(req,revision="candidate"))
 candidate=deploy("candidate")
-apply(candidate)
+verdict="rollback"
 try:
+    apply(candidate)
     bad=probe("candidate")
+    billing=probe("candidate","invoice price")
+    verdict=decision(load("site"),plan,"candidate",[(bad,"repair"),(billing,"bill")])
 finally:
-    apply(stable)
+    if verdict=="rollback":
+        apply(stable)
+if verdict!="rollback":
+    raise ValueError("unexpectedly accepted bad candidate")
 after=probe("stable")
 if before!=after or before["label"]!="repair" or bad["label"]!="bill":
     raise ValueError("unexpected quality verdict")
-print("EVIDENCE",json.dumps(dict(before=before,rejected=bad,after=after,release=False)))
+print("EVIDENCE",json.dumps(dict(before=before,rejected=bad,after=after,verdict=verdict,release=False)))

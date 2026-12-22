@@ -36,3 +36,14 @@ class Test(unittest.TestCase):
             site["engines"][engine]["image"]="example.invalid/latest"
             with self.assertRaises(ValueError):
                 compile_plan(site,dict(req,engine=engine))
+
+    def test_quality_and_revocation(self):
+        from serving import decision
+        site,req=load("site"),load("deploy")
+        plan=compile_plan(site,req)
+        good=[(dict(label=x,revision="stable"),x) for x in ["repair","bill"]]
+        self.assertEqual(decision(site,plan,"stable",good),"review")
+        for k,v in dict(security="hold",epoch=6,mode="manual",volatile=True).items():
+            self.assertEqual(decision(dict(site,**{k:v}),plan,"stable",good),"rollback")
+        self.assertEqual(decision(site,plan,"stable",good[:1]),"rollback")
+        self.assertEqual(decision(site,plan,"stable",[(good[1][0],"repair"),good[1]]),"rollback")

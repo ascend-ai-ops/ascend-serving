@@ -79,6 +79,19 @@ def compile_plan(site, request):
     return dict(common,objects=[deployment,route])
 
 
+def decision(site, plan, revision, observations):
+    """Only a review candidate can survive. This function cannot approve a release."""
+    if (site["tenant"] != plan["tenant"] or site["namespace"] != plan["namespace"]
+            or site["epoch"] != plan["epoch"] or site["mode"] != "auto"
+            or site["security"] != "clear" or site["volatile"] is not False):
+        return "rollback"
+    if (not plan["objects"] or plan["objects"][1]["spec"]["selector"]["revision"] != revision
+            or len(observations) < 2 or any(r.get("revision") != revision
+            or r.get("label") != expected for r,expected in observations)):
+        return "rollback"
+    return "review"
+
+
 if __name__=="__main__":
     site,request = [json.loads(Path(p).read_text()) for p in sys.argv[1:]]
     print(json.dumps(compile_plan(site,request),indent=2))
