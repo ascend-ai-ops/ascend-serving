@@ -10,7 +10,8 @@ examples = {"repair":["fiber alarm","line alarm"],"bill":["invoice price","billi
 def classify(text):
     terms=set(text.split())
     scores={label:sum(len(terms.intersection(x.split())) for x in rows) for label,rows in examples.items()}
-    return (min if REV=="candidate" else max)(scores,key=scores.get)
+    broken = REV=="candidate" or (REV=="next" and text=="line alarm")
+    return (min if broken else max)(scores,key=scores.get)
 
 
 class API(BaseHTTPRequestHandler):

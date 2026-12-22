@@ -24,3 +24,9 @@ jobs:
           docker build -t ops-fixture:ci .
           ./kind-linux-amd64 load docker-image ops-fixture:ci --name serving-lab
           python3 -B trial.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canary
+          path: canary.json
+          retention-days: 14
+          if-no-files-found: error
