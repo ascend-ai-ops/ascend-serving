@@ -1,0 +1,26 @@
+name: Serving contract and live rollback
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  serving:
+    if: github.repository == 'ascend-ai-ops/ascend-serving'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest -v
+      - name: Run a private kind cluster on this CPU runner
+        run: |
+          set -eu
+          url=https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
+          curl --retry 3 -fsSL "$url" -o kind-linux-amd64
+          curl --retry 3 -fsSL "$url.sha256sum" | sha256sum -c -
+          chmod +x kind-linux-amd64
+          trap './kind-linux-amd64 delete cluster --name serving-lab' EXIT
+          ./kind-linux-amd64 create cluster --name serving-lab --wait 120s
+          docker build -t ops-fixture:ci .
+          ./kind-linux-amd64 load docker-image ops-fixture:ci --name serving-lab
+          python3 -B trial.py

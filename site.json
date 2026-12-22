@@ -1,0 +1,6 @@
+{
+  "tenant":"blue","namespace":"serving-lab","epoch":5,"mode":"auto","security":"clear",
+  "models":{"dispatch":"dispatch-weights"},"routes":{"dispatch":"https://api.example.invalid/v1"},
+  "secret_ref":"existing-route","per_node":1,"free":2,"reserve":1,"volatile":false,
+  "engines":{"cpu-test":{"image":"ops-fixture:ci","selector":{"kubernetes.io/os":"linux"}}}
+}

@@ -1,0 +1,1 @@
+{"tenant":"blue","epoch":5,"service":"assistant","model":"dispatch","mode":"deploy","revision":"stable","engine":"cpu-test","tp":1,"replicas":1}
