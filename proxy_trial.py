@@ -159,3 +159,55 @@ report=dict(commit=os.environ["GITHUB_SHA"],pods=[old["uid"],new["uid"]],release
             backend=[r for r in traces("assistant-stable")+traces("assistant-next") if r[1].startswith("loss/")])
 print("RECOVERY",review_restart(report,report["commit"]))
 Path("recovery.json").write_text(json.dumps(report))
+
+# Read completion records independently, outside the failed HTTP exchange.
+from settlement_review import audit as review_usage
+
+
+def completions(name):
+    lines=execute(name,"print(open('/tmp/completed').read())").splitlines()
+    return [json.loads(line) for line in lines if line and json.loads(line)[0].startswith("loss/")]
+
+
+proof=completions("assistant-stable")+completions("assistant-next")
+tickets=snapshot("SELECT request,ticket FROM attempts WHERE name='loss' ORDER BY CAST(request AS INTEGER)")
+admin="""from proxy import *
+from settlement import record,renew
+db=sqlite3.connect(DB)
+def approve(epoch):
+    return renew(db,"loss",epoch,120_000_000_000)
+def status():
+    return db.execute("SELECT epoch,state FROM windows WHERE name='loss'").fetchone()
+"""
+actions=json.loads(execute("writer",admin+"proof="+repr(proof)+"""
+late,=[r for r in proof if r[0]=="loss/10"]
+first=[record(db,r) for r in proof if r!=late]
+print(json.dumps([first,approve(6),record(db,late),record(db,late),status(),
+                  approve(5),approve(6),approve(6),status()]))
+"""))
+stale=json.loads(execute("edge-a",request+"""
+import json
+print(json.dumps([post("edge-a",b)["status"] for b in [body,dict(body,epoch=6)]]))
+"""))
+
+
+def more(start):
+    code="key='loss';requests="+repr(list(range(start,start+10)))+"\n"
+    return json.loads(execute("edge-b",code+CLIENT.replace("max_workers=6","max_workers=1").replace("epoch=5","epoch=6")))
+
+
+resumed=more(31)
+late,=[r for r in proof if r[0]=="loss/10"]
+conflict=late[:-1]+["bill"]
+freeze=json.loads(execute("writer",admin+"late="+repr(late)+"\nconflict="+repr(conflict)+"""
+print(json.dumps([record(db,conflict),record(db,late),approve(7),status()]))
+"""))
+held=more(41)
+usage_report=dict(commit=os.environ["GITHUB_SHA"],release=False,pod=identity()["uid"],
+    proof=proof,tickets=tickets,actions=actions,stale=stale,resumed=resumed,
+    conflict=conflict,freeze=freeze,held=held,
+    usage=snapshot("SELECT request,units,evidence FROM usage WHERE name='loss' ORDER BY CAST(request AS INTEGER)"),
+    disputes=snapshot("SELECT request,evidence FROM disputes WHERE name='loss'"),
+    backend=[r for r in traces("assistant-stable")+traces("assistant-next") if r[1].startswith("loss/")])
+print("SETTLEMENT",review_usage(usage_report,report["commit"]))
+Path("settlement.json").write_text(json.dumps(usage_report))

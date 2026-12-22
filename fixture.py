@@ -35,9 +35,13 @@ class API(BaseHTTPRequestHandler):
                     if time.monotonic()>deadline:
                         return self.send_error(503)
                     time.sleep(.05)
+        label=classify(payload["text"])
+        if "ticket" in payload:
+            with open("/tmp/completed","a") as f:
+                f.write(json.dumps([payload["trace"],payload["ticket"],REV,label])+"\n")
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(json.dumps(dict(revision=REV,label=classify(payload["text"]))).encode())
+        self.wfile.write(json.dumps(dict(revision=REV,label=label)).encode())
 
 
 ThreadingHTTPServer(("0.0.0.0",8000),API).serve_forever()

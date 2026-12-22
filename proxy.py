@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import time
+import uuid
 from urllib.request import Request, urlopen
 
 DB = "/ledger/grants.db"
@@ -27,6 +28,12 @@ def setup(db):
           name TEXT, request TEXT, payload TEXT, edge TEXT, seq INTEGER,
           protected INTEGER, route TEXT, started INTEGER, ended INTEGER, result TEXT,
           PRIMARY KEY(name,request), UNIQUE(name,seq));
+        CREATE TABLE IF NOT EXISTS attempts (
+          name TEXT, request TEXT, ticket TEXT UNIQUE, PRIMARY KEY(name,request));
+        CREATE TABLE IF NOT EXISTS usage (
+          name TEXT, request TEXT, evidence TEXT, units INTEGER, PRIMARY KEY(name,request));
+        CREATE TABLE IF NOT EXISTS disputes (
+          name TEXT, request TEXT, evidence TEXT, PRIMARY KEY(name,request,evidence));
     """)
 
 
@@ -77,6 +84,7 @@ def reserve(db, body):
         route="next" if test else "stable"
         db.execute("INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",
                    (key,rid,payload,body["edge"],seq,body["protected"],route,now))
+        db.execute("INSERT INTO attempts VALUES(?,?,?)",(key,rid,str(uuid.uuid4())))
         return route
 
 
@@ -85,8 +93,10 @@ def forward(db,body):
     if route=="duplicate":
         return dict(status=route)
     # A committed reservation is in flight. A timeout never frees its budget.
+    ticket,=db.execute("SELECT ticket FROM attempts WHERE name=? AND request=?",
+                       (body["window"],body["id"])).fetchone()
     result=post("assistant-next" if route=="next" else "assistant",
-                {"text":body["text"],"trace":body["window"]+"/"+body["id"]})
+                {"ticket":ticket,"text":body["text"],"trace":body["window"]+"/"+body["id"]})
     if result["revision"]!=route:
         raise ValueError("wrong backend")
     with db:
