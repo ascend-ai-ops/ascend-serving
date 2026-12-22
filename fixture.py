@@ -1,5 +1,5 @@
 """Tiny nearest-centroid text classifier. The candidate deliberately swaps its prediction."""
-from http.server import BaseHTTPRequestHandler,HTTPServer
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import json
 import os
 
@@ -25,9 +25,19 @@ class API(BaseHTTPRequestHandler):
         if self.path != "/classify":
             return self.send_error(404)
         payload=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if "trace" in payload:
+            import time
+            with open("/tmp/trace","a") as f:
+                f.write(json.dumps([REV,payload["trace"]])+"\n")
+            if REV=="next" and payload["trace"]=="drain/10":
+                deadline=time.monotonic()+45
+                while not os.path.exists("/tmp/release"):
+                    if time.monotonic()>deadline:
+                        return self.send_error(503)
+                    time.sleep(.05)
         self.send_response(200)
         self.end_headers()
         self.wfile.write(json.dumps(dict(revision=REV,label=classify(payload["text"]))).encode())
 
 
-HTTPServer(("0.0.0.0",8000),API).serve_forever()
+ThreadingHTTPServer(("0.0.0.0",8000),API).serve_forever()

@@ -85,10 +85,11 @@ def exercise(case,rev):
     return dict(case=case,preview=proof,events=events,primary=primary["spec"]["selector"],check=check)
 
 
-kubectl("create","namespace",ns)
-apply(deploy("stable"))
-baseline=preflight("assistant","fiber alarm")
-results=[exercise("preflight","candidate"),exercise("regression","next"),exercise("takeover","next")]
-report=dict(commit=os.environ["GITHUB_SHA"],baseline=baseline,runs=results,release=False)
-print("EVIDENCE",json.dumps(review(report,os.environ["GITHUB_SHA"])))
-Path("canary.json").write_text(json.dumps(report))
+if __name__=="__main__":
+    kubectl("create","namespace",ns)
+    apply(deploy("stable"))
+    baseline=preflight("assistant","fiber alarm")
+    results=[exercise("preflight","candidate"),exercise("regression","next"),exercise("takeover","next")]
+    report=dict(commit=os.environ["GITHUB_SHA"],baseline=baseline,runs=results,release=False)
+    print("EVIDENCE",json.dumps(review(report,os.environ["GITHUB_SHA"])))
+    Path("canary.json").write_text(json.dumps(report))
