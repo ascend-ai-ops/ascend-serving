@@ -37,3 +37,9 @@ jobs:
           path: proxy.json
           retention-days: 14
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recovery
+          path: recovery.json
+          retention-days: 14
+          if-no-files-found: error

@@ -29,9 +29,9 @@ class API(BaseHTTPRequestHandler):
             import time
             with open("/tmp/trace","a") as f:
                 f.write(json.dumps([REV,payload["trace"]])+"\n")
-            if REV=="next" and payload["trace"]=="drain/10":
+            if REV=="next" and payload["trace"] in ("drain/10","loss/10"):
                 deadline=time.monotonic()+45
-                while not os.path.exists("/tmp/release"):
+                while not os.path.exists("/tmp/release" if payload["trace"]=="drain/10" else "/tmp/resume"):
                     if time.monotonic()>deadline:
                         return self.send_error(503)
                     time.sleep(.05)

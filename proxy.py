@@ -7,7 +7,7 @@ import sqlite3
 import time
 from urllib.request import Request, urlopen
 
-DB = "/tmp/grants.db"
+DB = "/ledger/grants.db"
 ROLE = os.getenv("ROLE","writer")
 clock = time.monotonic_ns
 
@@ -28,6 +28,14 @@ def setup(db):
           protected INTEGER, route TEXT, started INTEGER, ended INTEGER, result TEXT,
           PRIMARY KEY(name,request), UNIQUE(name,seq));
     """)
+
+
+def recover(db):
+    # Do not compare monotonic deadlines across boots or issue grants at startup.
+    setup(db)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE windows SET state='hold',cut=? WHERE state='active'", (clock(),))
 
 
 def open_window(db, key, epoch, duration):
@@ -116,7 +124,5 @@ class API(BaseHTTPRequestHandler):
 if __name__=="__main__":
     if ROLE=="writer":
         with closing(sqlite3.connect(DB)) as db:
-            setup(db)
-            for key in ("cap","drain"):
-                open_window(db,key,5,300_000_000_000)
+            recover(db)
     ThreadingHTTPServer(("0.0.0.0",8000),API).serve_forever()

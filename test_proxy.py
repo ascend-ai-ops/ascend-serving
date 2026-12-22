@@ -40,3 +40,28 @@ class ProxyTest(unittest.TestCase):
                 self.call(1,**{field:value})
         with self.assertRaises(sqlite3.IntegrityError):
             open_window(self.db,"test",5,1)
+
+    def test_restart(self):
+        from proxy import recover
+        for i in range(10):
+            self.call(i)
+        with closing(sqlite3.connect(self.path)) as other:
+            recover(other)
+            recover(other)
+        self.assertEqual(self.call(9,edge="edge-b"),"duplicate")
+        self.assertEqual(self.db.execute("SELECT state FROM windows").fetchone(),("hold",))
+        for i in range(10,30):
+            self.assertEqual(self.call(i),"stable")
+        self.assertEqual(self.db.execute("SELECT request FROM calls WHERE route='next' AND ended IS NULL").fetchall(),[("9",)])
+
+    def test_missing_volume_and_manual(self):
+        from proxy import recover
+        cut(self.db,"test")
+        before=self.db.execute("SELECT * FROM windows").fetchall()
+        recover(self.db)
+        self.assertEqual(before,self.db.execute("SELECT * FROM windows").fetchall())
+        with closing(sqlite3.connect(":memory:")) as db:
+            recover(db)
+            with self.assertRaises(PermissionError):
+                reserve(db,dict(tenant="blue",id="1",model="dispatch",protected=False,
+                                window="test",epoch=5,edge="edge-a",text="fiber alarm"))
