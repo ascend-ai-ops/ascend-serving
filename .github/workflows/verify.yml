@@ -25,6 +25,7 @@ jobs:
           ./kind-linux-amd64 load docker-image ops-fixture:ci --name serving-lab
           python3 -B trial.py
           python3 -B proxy_trial.py
+          python3 -B ticket_trial.py
       - uses: actions/upload-artifact@v4
         with:
           name: canary
@@ -47,5 +48,11 @@ jobs:
         with:
           name: settlement
           path: settlement.json
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recipient
+          path: recipient.json
           retention-days: 14
           if-no-files-found: error
